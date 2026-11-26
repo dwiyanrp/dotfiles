@@ -80,11 +80,12 @@ echo-path() {
 
 ln-config() {
   mkdir -p "$HOME/.config"
-  ln -sf "$HOME/dotfiles/.config/tmux"              "$HOME/.config"
-  ln -sf "$HOME/dotfiles/.config/tmux-sessionizer"  "$HOME/.config"
-  ln -sf "$HOME/dotfiles/.config/sesh"              "$HOME/.config"
-  ln -sf "$HOME/dotfiles/.config/ghostty"           "$HOME/.config"
-  ln -sf "$HOME/dotfiles/.config/nvim"              "$HOME/.config"
+  ln -sf "$HOME/dotfiles/config/herdr-app"         "$HOME/.config"
+  ln -sf "$HOME/dotfiles/config/tmux"              "$HOME/.config"
+  ln -sf "$HOME/dotfiles/config/tmux-sessionizer"  "$HOME/.config"
+  ln -sf "$HOME/dotfiles/config/sesh"              "$HOME/.config"
+  ln -sf "$HOME/dotfiles/config/ghostty"           "$HOME/.config"
+  ln -sf "$HOME/dotfiles/config/nvim"              "$HOME/.config"
 }
 
 re-source() {
