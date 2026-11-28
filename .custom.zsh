@@ -45,6 +45,9 @@ alias zedo="zed ~/.config/opencode/opencode.json"
 alias op="opencode2"
 
 # Navigation
+alias cdc="cd ~/c"
+alias cdz="cd ~/c/z"
+alias cdh="cd ~/c/z/herdr-layout"
 alias cd-nvim="cd ~/.config/nvim"
 alias cd-dotfiles="cd ~/dotfiles"
 alias cd-ghostty-themes="cd /Applications/Ghostty.app/Contents/Resources/ghostty/themes/"
@@ -72,6 +75,10 @@ delete-nvim() {
     rm -rf "$HOME/.config/nvim"
     rm -rf "$HOME/.local/state/nvim"
     rm -rf "$HOME/.local/share/nvim"
+}
+
+delete-herdr() {
+    rm -rf "$HOME/.config/herdr-app"
 }
 
 echo-path() {
