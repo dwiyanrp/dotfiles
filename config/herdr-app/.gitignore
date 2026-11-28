@@ -1,0 +1,14 @@
+seen.json
+today.json
+view.json
+window.json
+
+data/better-sidebar/*.json
+data/better-tabs/*.json
+data/branch-issue/*.json
+data/tabs/*.json
+layouts/.state/
+telemetry/
+
+gpui-kit.d.ts
+jsconfig.json
