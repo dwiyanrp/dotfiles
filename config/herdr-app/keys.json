@@ -75,5 +75,15 @@
     "cmd-left": "send:\u0001",
     "cmd-right": "send:\u0005",
     "cmd-backspace": "send:\u0015"
+  },
+  "layout:estro": {
+    "alt-down": "folders.next",
+    "alt-up": "folders.prev",
+    "ctrl-shift-pagedown": "folders.next",
+    "ctrl-shift-pageup": "folders.prev",
+    "ctrl-space shift-n": "folders.next",
+    "ctrl-space shift-p": "folders.prev",
+    "ctrl-shift-w": "folders.archive",
+    "alt-shift-s": "folders.new"
   }
 }

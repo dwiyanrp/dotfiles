@@ -16,7 +16,7 @@ export function IconButton({ id, content, label, onClick }) {
   const t = theme();
   return div()
     .id(id)
-    .size(26)
+    .size(22)
     .flex_none()
     .flex()
     .items_center()

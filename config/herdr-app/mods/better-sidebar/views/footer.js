@@ -54,6 +54,11 @@ export class Footer {
           ...updateDot,
         ]),
       )
+      .child(
+        this.button("appearance", "Appearance", () => run("mod.open", { name: "better-appearance" }), t, [
+          Icon("palette"),
+        ]),
+      )
       .when(this.hasConfig, (el) =>
         el.child(
           this.button("mod-settings", "Mod settings", () => run("mod.open", { name: "better-config" }), t, [

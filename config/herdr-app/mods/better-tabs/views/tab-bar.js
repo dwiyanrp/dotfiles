@@ -6,8 +6,8 @@ import { find } from "../actions/engine.js";
 import { TEXT, Icon, IconButton, DropLine } from "./ui.js";
 
 const CHAR_WIDTH = 8; // Roughly, to size the drag preview.
-const TAB_HEIGHT = 29;
-const TAB_GAP = 6; // Wide enough for the drop line to stand clear of both tabs.
+const TAB_HEIGHT = 27;
+const TAB_GAP = 3; // Wide enough for the drop line to stand clear of both tabs.
 const BAR_HEIGHT = 42;
 const BAR_PADDING = BAR_HEIGHT - TAB_HEIGHT;
 
@@ -81,8 +81,9 @@ export const tabBarMethods = {
       .id(`tab-${tab.id}`)
       .relative()
       .h(TAB_HEIGHT)
-      .px(10)
-      .gap(7)
+      .pl(6)
+      .pr(2)
+      .gap(5)
       .rounded(7)
       .items_center()
       .flex_none()
@@ -167,7 +168,7 @@ export const tabBarMethods = {
   // zoom, while layout sizes are written as at zoom 1.
   fitHeight(size) {
     const rows = Math.round(size.height / (settings().zoom || 1));
-    const height = Math.max(BAR_HEIGHT, rows + BAR_PADDING);
+    const height = Math.max(BAR_HEIGHT, rows + BAR_PADDING + 2);
     if (height === this.barHeight) return;
     this.barHeight = height;
     run("layout.resize", { id: find(layout(), "tabs-row") ? "tabs-row" : "tabs", px: height });
@@ -199,8 +200,6 @@ export const tabBarMethods = {
       .gap(TAB_GAP)
       .items_start()
       .bg(t.chrome)
-      .border_b(1)
-      .border_color(t.border)
       .on_size_change((size, cx) => {
         if (this.width !== size.width) {
           this.width = size.width;

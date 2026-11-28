@@ -31,9 +31,7 @@ export class PanelToggle {
       .pr(10)
       .items_center()
       .justify_end()
-      .bg(t.chrome)
-      .border_b(1)
-      .border_color(t.border);
+      .bg(t.chrome);
     if (!panel) return bar;
     return bar.child(
       IconButton({
