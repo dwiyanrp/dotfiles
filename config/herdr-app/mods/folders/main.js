@@ -54,6 +54,10 @@ const setShared = (name, value) => {
 // shared state holds them per machine ("" is this computer), so the sidebar, a
 // folder's menu and its edit dialog see a change at once.
 const FILE = "~/.config/herdr-space-folders.json";
+// The gap between folder cards, and between a folded folder's card and the
+// first space in no folder. A card keeps a 2px bottom margin to the spaces
+// inside it, so the rest of the gap comes from the next row's top margin.
+const FOLDER_GAP = 6;
 const key = (machine) => machine ?? "";
 const all = () => shared("space-folders") ?? {};
 const folders = (machine) => all()[key(machine)] ?? { list: [], of: {}, archive: [], colors: {} };
@@ -122,6 +126,9 @@ async function newSpaceIn(machine, id) {
     notify({ title: "Can't make a space there", body: `${folder} is not a folder. Fix it in Edit folder.`, level: "error" });
     return;
   }
+  // A space made in a folded folder should be visible at once: open the folder.
+  if (id && folders(machine).list.some((x) => x.id === id && x.folded))
+    saveFolders(machine, (f) => ({ ...f, list: f.list.map((x) => x.id === id ? { ...x, folded: false } : x) }));
   updateRequest(request, { at: folder ?? null });
   run("space.new", { machine: machine ?? "", ...(folder ? { folder } : {}) });
 }
@@ -387,6 +394,25 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// The Telescope picker's visual language, used for the sidebar rows: a native
+// spinner while working, a round label for small facts and a word for the two
+// states that need attention.
+const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+export function telGlyph(t, status, size = 14) {
+  if (status === "working") return div().w(size).flex_none().text_color(t.working).frames(SPIN, 90);
+  return div().w(size).flex_none().text_color(status ? tone(t, status) : t.dim)
+    .child(status === "idle" ? "○" : status ? "●" : "·");
+}
+export function chip(t, text, color, max = 200) {
+  return div().flex_none().max_w(max).truncate().px(6).py(1).rounded(4).bg(t.raised)
+    .text_size(11).text_color(color ?? t.muted).child(text);
+}
+export function statusTag(t, status) {
+  if (status === "blocked") return { text: "needs you", color: t.blocked };
+  if (status === "done") return { text: "finished", color: t.done };
+  return null;
+}
+
 const NEW_FOLDER = "New folder";
 // The edit dialog's fields, in the order Tab walks them.
 const FIELDS = ["name", "path", "match"];
@@ -502,6 +528,7 @@ export default class Spaces extends View {
     this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
     this.foldedRepos = new Set(JSON.parse(localStorage.getItem("repos.folded") ?? "[]"));
     this.openArchives = new Set(JSON.parse(localStorage.getItem("archive.open") ?? "[]"));
+    this.archiveRows = []; // the bottom-pinned Archive rows, collected while drawing the list
     this.folderLabels = new Map();
     // Not in the render: reading every agent there took a render past the shell's budget.
     cx.timer.every(1000, () => readingOnce(() => this.labelFolders(spaces())));
@@ -1252,9 +1279,9 @@ export default class Spaces extends View {
   // Every space goes in `seen` in this order, folded away (`hidden`) or not,
   // for the keys that step through the list.
   foldered(rows, machine, t, collapsed, { guests = [], nested = false, hidden = false, seen = [] } = {}) {
-    const draw = (r, away) => {
+    const draw = (r, away, last = false) => {
       seen.push({ id: r.w.id, shown: !away, folder: r.folder });
-      return away ? [] : [collapsed ? this.compact(r, t) : this.row(r, t)];
+      return away ? [] : [collapsed ? this.compact(r, t) : this.row(r, t, last)];
     };
     const f = folders(machine), { list } = f, ps = panes();
     let parent = null;
@@ -1262,6 +1289,13 @@ export default class Spaces extends View {
       if (!r.tree) parent = folderOf(r.w, f, ps);
       return { ...r, folder: parent, nested };
     });
+    const loose = placed.filter((r) => !r.folder);
+    // The first space in no folder follows either the last folder's card (when
+    // folded or empty) or the last space inside an open folder. Give it the
+    // same gap in both cases.
+    const lastFolder = list[list.length - 1];
+    const looseGap = hidden || !loose.length || !lastFolder ? 0
+      : !lastFolder.folded && placed.some((r) => r.folder === lastFolder.id) ? FOLDER_GAP : FOLDER_GAP - 2;
     return [
       ...list.flatMap((f, n) => {
         const inside = placed.filter((r) => r.folder === f.id);
@@ -1270,14 +1304,22 @@ export default class Spaces extends View {
         const away = hidden || f.folded;
         return [
           ...(hidden ? [] : [this.folderHead(f, n, machine, counted, t, collapsed)]),
-          ...inside.flatMap((r) => draw(r, away)),
+          ...inside.flatMap((r, k) => draw(r, away, k === inside.length - 1)),
           ...visitors.flatMap((g) => this.machineSection(g.m, g.rows, t, collapsed, { nested: true, hidden: away, seen })),
-          ...(away || collapsed ? [] : this.archived(machine, f.id, list, t, nested)),
+          ...(away || collapsed ? [] : this.archiveHere(machine, f.id, list, t, nested)),
         ];
       }),
-      ...placed.filter((r) => !r.folder).flatMap((r) => draw(r, hidden)),
-      ...(hidden || collapsed ? [] : this.archived(machine, null, list, t, nested)),
+      ...(looseGap ? [div().h(looseGap).flex_none()] : []),
+      ...loose.flatMap((r, k, all) => draw(r, hidden, k === all.length - 1)),
+      ...(hidden || collapsed ? [] : this.archiveHere(machine, null, list, t, nested)),
     ];
+  }
+
+  // Archives are gathered here and drawn after the scrollable list, so the
+  // Archive row stays at the bottom of the sidebar, just above its footer.
+  archiveHere(machine, folder, list, t, nested) {
+    this.archiveRows.push(...this.archived(machine, folder, list, t, nested));
+    return [];
   }
 
   folderHead(f, n, machine, inside, t, collapsed) {
@@ -1285,8 +1327,10 @@ export default class Spaces extends View {
     const target = this.pressed !== null && this.overFolder === f.id;
     // A folder dragged over this one: a line where it would go, as for spaces.
     const moving = this.moving, aimed = moving && moving.id !== f.id && this.overMove === f.id;
-    // As tall as a space's row, with an 18px tile where a space has its avatar.
-    const head = h_flex().relative().id(`folder-${f.id}`).h(30).flex_none().px(collapsed ? 2 : 8).gap(9).items_center().rounded(8)
+    // Drawn like a Telescope space heading: a quiet card, the 18px tile where a
+    // space has its avatar, round chips and a status glyph at the end.
+    const head = h_flex().relative().id(`folder-${f.id}`).h(30).flex_none().mt(n === 0 ? 0 : FOLDER_GAP - 2).mb(2)
+      .px(collapsed ? 2 : 7).gap(8).items_center().rounded(7).bg(t.surface)
       .text_color(t.foreground).cursor_pointer()
       .when(target, (el) => el.bg(t.selected).border_1().border_color(t.accent))
       .when(!target, (el) => el.hover((s) => s.bg(t.hover)))
@@ -1307,20 +1351,21 @@ export default class Spaces extends View {
       })
       .on_click(() => this.toggleFolder(machine, f.id))
       .on_mouse_down("right", () => openOverlay({ mod: "folders", kind: "popup", width: 210, height: 160, props: { folderMenu: f.id, machine } }));
-    // Built like a space's avatar: a filled 18px tile in the folder's color, its mark in white.
-    const tile = h_flex().size(18).flex_none().rounded(5).items_center().justify_center().bg(f.color ? (MARK[f.color] ?? f.color) : t.dim)
-      .child(svg("mods/workspace-chrome/folder.svg").size(13).text_color("#ffffff"));
+    // The fold arrow leads the row, turning right when folded and down when open,
+    // in the folder's colored tile so its color still shows. The + goes last.
+    const tile = h_flex().size(18).flex_none().rounded(5).items_center().justify_center().bg(f.color ? (MARK[f.color] ?? f.color) : t.accent)
+      .child(svg(`mods/workspace-chrome/chevron-${f.folded ? "right" : "down"}.svg`).size(11).text_color("#ffffff"));
     if (collapsed) return head.justify_center().child(tile);
+    const tag = f.folded ? statusTag(t, status) : null;
     return head
       .child(tile)
-      .child(div().flex_1().min_w(0).truncate().font_medium().child(f.name))
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(f.name))
+      .when(Boolean(tag) && !collapsed, (el) => el.child(div().flex_none().text_size(11).text_color(tag.color).child(tag.text)))
       // Folded, it still says when something in it is running or needs you.
-      .when(f.folded && status === "working", (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
-      .when(f.folded && Boolean(status) && status !== "working", (el) => el.child(div().flex_none().text_color(tone(t, status)).child(glyph(status))))
+      .when(f.folded && Boolean(status), (el) => el.child(telGlyph(t, status, 12)))
+      .when(!collapsed, (el) => el.child(chip(t, String(inside.length))))
       .child(div().id(`folder-add-${f.id}`).flex_none().px(4).rounded(4).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click((_e, cx) => { cx.stop_propagation(); newSpaceIn(machine, f.id); }).child("+"))
-      .child(div().flex_none().text_size(11.5).text_color(t.dim).child(String(inside.length)))
-      .child(svg(`mods/workspace-chrome/chevron-${f.folded ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim));
+        .on_click((_e, cx) => { cx.stop_propagation(); newSpaceIn(machine, f.id); }).child("+"));
   }
 
   folderMenuView(t) {
@@ -1520,7 +1565,7 @@ export default class Spaces extends View {
     const tool = (id, label, icon, action) => div().id(id).size(20).flex_none().flex().items_center().justify_center().rounded(4)
       .role("button").accessibility_label(label).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); action(); }).child(svg(`mods/workspace-chrome/${icon}.svg`).size(12));
-    const head = h_flex().id(`machine-${m ?? "local"}`).when(!first, el => el.pt(8)).h(first ? 22 : 30).flex_none().pl(collapsed ? 2 : nested ? 26 : 8).pr(collapsed ? 2 : 8).gap(4).items_center()
+    const head = h_flex().id(`machine-${m ?? "local"}`).when(!first, el => el.pt(8)).h(first ? 22 : 30).flex_none().pl(collapsed ? 2 : nested ? 26 : 8).pr(collapsed ? 2 : 8).gap(6).items_center()
       .text_size(11).font_medium().text_color(t.dim)
       .on_click((_e, cx) => {
         folded ? this.folded.delete(m) : this.folded.add(m);
@@ -1528,8 +1573,8 @@ export default class Spaces extends View {
         cx.notify();
       })
       .child(svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(14).flex_none())
-      .when(!collapsed, el => el.child(div().flex_1().min_w(0).truncate().child(m ?? "This computer"))
-        .when(!connected, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
+      .when(!collapsed, el => el.child(div().flex_1().min_w(0).truncate().font_semibold().text_color(t.muted).child(m ?? "This computer"))
+        .when(!connected, el => el.child(chip(t, (machine?.state ?? "asleep").replace(/_/g, " "))))
         .when(connected, el => el.child(tool(`machine-folder-${m ?? "local"}`, "New folder here", "folder-plus", () => this.newFolder(m))))
         .when(connected, el => el.child(tool(`machine-add-${m ?? "local"}`, "New space here", "plus", () => newSpaceIn(m, null))))
         .child(div().size(6).rounded_full().flex_none().bg(connected ? t.ansi2 : t.dim))
@@ -1583,7 +1628,9 @@ export default class Spaces extends View {
       .items_center()
       .text_size(11)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
+      .when(Boolean(repo), (el) => el.child(div().min_w(0).truncate().child(repo)))
+      .when(Boolean(branch), (el) => el.child(chip(t, `\u2387 ${branch}`)))
+      .when(!repo && !branch, (el) => el.child(div().min_w(0).truncate().child(where)))
       .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
       .when(g.behind > 0, (el) => el.child(div().id(`space-pull-${w.id}`).flex_none().px(2).rounded(4).cursor_pointer().text_color(t.ansi1)
         .hover((s) => s.bg(t.hover)).role("button").accessibility_label(`Pull ${w.name}`)
@@ -1591,8 +1638,9 @@ export default class Spaces extends View {
         .on_click((_e, cx) => { cx.stop_propagation(); pull(w); }).child(`\u2193${g.behind}`)));
   }
 
-  row({ w, i, g, tree, folder, nested, kids = 0 }, t) {
+  row({ w, i, g, tree, folder, nested, kids = 0 }, t, last = false) {
     const on = w.active;
+    const tag = statusTag(t, w.status);
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
@@ -1612,10 +1660,10 @@ export default class Spaces extends View {
       .h(30)
       .flex_none()
       .justify_center()
-      .rounded(8)
+      .rounded(6)
       .role("button")
       .accessibility_label(w.name)
-      .when(on, (el) => el.bg(t.selected))
+      .when(on, (el) => el.bg(t.selected).child(div().absolute().left(0).top(5).bottom(5).w(2).rounded(1).bg(t.accent)))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .on_hover((over, cx) => this.hover(w.id, over, cx))
       .when(this.pressed === i && this.over !== i, (el) => el.opacity(0.5))
@@ -1651,6 +1699,10 @@ export default class Spaces extends View {
       // The same tree lines as sub-agents: from the checkout's avatar center, turning into the branch icon.
       .when(tree === "├─", el => el.child(div().absolute().left(line).top(0).bottom(0).w(1.5).bg(t.input)))
       .when(Boolean(tree), el => el.child(div().absolute().left(line).top(-4).h(19).w(9.75).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input)))
+      // Spaces inside a folder hang off its guide, like a Telescope pane under its tab.
+      .when((folder || nested) && !tree, (el) => el
+        .child(div().absolute().left(15).top(0).bottom(last ? 15 : 0).w(1).bg(t.dim))
+        .child(div().absolute().left(15).top(15).w(9).h(1).bg(t.dim)))
       .child(
         h_flex()
           .w_full().min_w(0)
@@ -1663,10 +1715,12 @@ export default class Spaces extends View {
             .on_mouse_down("left", stop).on_click(toggle)
             .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(12).text_color(t.foreground))))
           .when(!tree && !(kids > 0 && this.hovered === w.id), el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(11).font_bold().text_color("#ffffff").child(initial(w.name))))
-          .child(div().min_w(0).max_w(150).truncate().text_color(t.foreground).child(w.name))
+          .child(div().min_w(0).max_w(150).truncate().text_color(t.foreground).when(on, el => el.font_semibold()).child(w.name))
           .child(g ? this.gitTail(g, tree, w, t) : div().flex_1())
-          .when(folded, el => el.child(div().id(`space-count-${w.id}`).h(20).min_w(20).px(4).flex_none().flex().items_center().justify_center().rounded(4)
-            .text_size(11).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .when(Boolean(tag) && !folded, el => el.child(div().flex_none().pl(6).text_size(11).text_color(tag.color).child(tag.text)))
+          .when(Boolean(w.status), el => el.child(div().flex_none().pl(6).child(telGlyph(t, w.status, 12))))
+          .when(folded, el => el.child(div().id(`space-count-${w.id}`).h(20).min_w(20).px(6).flex_none().flex().items_center().justify_center().rounded(4).bg(t.raised)
+            .text_size(11).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
             .role("button").accessibility_label("Expand worktrees")
             .on_mouse_down("left", stop).on_click(toggle).child(String(kids))))
           .when(this.hovered === w.id, el => el.child(this.tool(`space-archive-${w.id}`, "Archive space", "mods/workspace-chrome/archive.svg", t, (cx) => this.archive(w, folder, cx)))),
@@ -1696,21 +1750,21 @@ export default class Spaces extends View {
     if (!mine.length) return [];
     const at = `${machine ?? ""}/${folder ?? ""}`, open = this.openArchives.has(at);
     const indent = folder || nested ? 26 : 8;
-    const head = h_flex().id(`archive-${at}`).h(30).flex_none().pl(indent).pr(8).gap(8).items_center().rounded(8)
+    const head = h_flex().id(`archive-${at}`).h(30).flex_none().mt(6).pl(indent).pr(8).gap(8).items_center().rounded(7).bg(t.surface)
       .text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
       .role("button").accessibility_label(open ? "Hide archived spaces" : "Show archived spaces")
       .on_click((_e, cx) => this.toggleArchive(at, cx))
       .on_mouse_down("right", () => openOverlay({ mod: "folders", kind: "popup", width: 250, height: 230, props: { archiveMenu: true, folder, machine } }))
       .child(h_flex().size(18).flex_none().items_center().justify_center().child(svg("mods/workspace-chrome/archive.svg").size(13)))
-      .child(div().flex_1().min_w(0).truncate().child("Archive"))
-      .child(div().flex_none().text_size(11.5).child(String(mine.length)))
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child("Archive"))
+      .child(chip(t, String(mine.length)))
       .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none());
     return open ? [head, ...mine.map((e) => this.archivedRow(machine, e, indent, t))] : [head];
   }
 
   // Hovered, its age turns into the restore button; deleting is only in the right-click menu, so a stray click loses nothing.
   archivedRow(machine, e, indent, t) {
-    return h_flex().id(`archived-${e.id}`).h(30).flex_none().pl(indent).pr(8).gap(8).items_center().rounded(8)
+    return h_flex().id(`archived-${e.id}`).h(30).flex_none().pl(indent).pr(8).gap(8).items_center().rounded(6)
       .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_hover((over, cx) => this.hover(e.id, over, cx))
       .on_mouse_down("right", (_e, cx) => { this.hovered = null; cx.notify(); openOverlay({ mod: "folders", kind: "popup", width: 230, height: 110, props: { archivedMenu: e.id, machine } }); })
@@ -1718,7 +1772,7 @@ export default class Spaces extends View {
         .child(initial(e.label)))
       .child(div().flex_1().min_w(0).truncate().child(e.label))
       .child(this.hovered === e.id ? this.restoreTool(machine, e, t)
-        : div().flex_none().text_size(11).text_color(t.dim).child(ago(e.at)));
+        : chip(t, ago(e.at)));
   }
 
   // Restores the way the entry's folder says; with Shift, the other way.
@@ -1753,8 +1807,8 @@ export default class Spaces extends View {
       .when(w.active, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() => select(w))
-      .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
-      .child(div().text_color(tone(t, w.status)).child(glyph(w.status)));
+      .child(div().text_color(w.active ? t.foreground : t.muted).font_semibold().child(String(i + 1)))
+      .child(telGlyph(t, w.status, 11));
   }
 
   render() {
@@ -1790,6 +1844,7 @@ export default class Spaces extends View {
     const leaving = Boolean(dragged && folderOf(dragged, folders(dragged.machine ?? null), panes()));
     const button = (id, label, icon, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6)
       .role("button").accessibility_label(label).hover(s => s.bg(t.hover).text_color(t.foreground)).on_click(action).child(svg(`mods/workspace-chrome/${icon}.svg`).size(14));
+    this.archiveRows = [];
     const seen = [], rows = this.grouped(t, collapsed, seen);
     this.seen = seen;
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
@@ -1811,6 +1866,8 @@ export default class Spaces extends View {
             .rounded(8).border_1().border_dashed().border_color(this.overFolder === "out" ? t.accent : t.border)
             .text_size(12).text_color(this.overFolder === "out" ? t.foreground : t.dim)
             .on_mouse_move((_e, cx) => { if (this.overFolder !== "out") { this.overFolder = "out"; this.over = null; cx.notify(); } })
-            .child("Drop here to take it out of its folder")))));
+            .child("Drop here to take it out of its folder")))))
+      .when(this.archiveRows.length > 0, el => el.child(v_flex().id("archive-bottom").flex_none().px(8).pb(8)
+        .children(this.archiveRows)));
   }
 }
