@@ -31,7 +31,7 @@
     "fit": "cover"
   },
   "terminal_padding": [
-    14,
+    10,
     2
   ],
   "terminal_opacity": 0,
