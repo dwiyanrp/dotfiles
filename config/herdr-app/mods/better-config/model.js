@@ -238,33 +238,6 @@ export function isChanged(field, value) {
   return field.default === undefined ? false : !isDefault(field, value);
 }
 
-// The person's own values: what Better Config keeps a copy of.
-export function changedValues(fields, settings) {
-  const out = {};
-  for (const field of fields) {
-    const value = getPath(settings, field.key);
-    if (isChanged(field, value)) out[field.key] = value;
-  }
-  return out;
-}
-
-// The kept values an update took away: gone, or back at the default. Another value is the
-// person editing by hand. Without a described default, only a new version can tell.
-export function lostValues(kept, fields, manifest) {
-  if (!isObject(kept?.values)) return {};
-  fields = new Map(fields.map((f) => [f.key, f]));
-  const updated = kept.version !== (manifest?.version ?? null);
-  const lost = {};
-  for (const [key, value] of Object.entries(kept.values)) {
-    const now = getPath(manifest?.settings, key);
-    if (equal(now, value)) continue;
-    const field = fields.get(key);
-    const backToDefault = field?.default !== undefined && isDefault(field, now);
-    if (now === undefined || backToDefault || updated) lost[key] = value;
-  }
-  return lost;
-}
-
 // The manifest's text with one setting changed. Undefined, or the default, removes it,
 // and an empty settings block goes too.
 export function editManifest(raw, field, value) {
@@ -331,25 +304,12 @@ export function filterInstalled(rows, tab, query) {
   );
 }
 
-// keys.json with `action` moved onto `key` in its global section. A key that did something
-// else is taken, and what it did goes in `displaced` ({ key: action }); when the action
-// moves off a key again, what that key did before comes back.
-export function rebind(keys, displaced, action, key) {
+// keys.json with `action` moved onto `key` in its global section.
+export function rebind(keys, action, key) {
   keys = isObject(keys) ? { ...keys } : {};
-  displaced = isObject(displaced) ? { ...displaced } : {};
   const global = isObject(keys.global) ? { ...keys.global } : {};
-  for (const old of Object.keys(global).filter((k) => equal(global[k], action))) {
-    delete global[old];
-    if (old in displaced) {
-      global[old] = displaced[old];
-      delete displaced[old];
-    }
-  }
-  let took = null;
-  if (key) {
-    if (key in global && !equal(global[key], action)) took = displaced[key] = global[key];
-    global[key] = action;
-  }
+  for (const old of Object.keys(global).filter((k) => equal(global[k], action))) delete global[old];
+  if (key) global[key] = action;
   keys.global = global;
-  return { keys, displaced, took };
+  return keys;
 }

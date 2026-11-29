@@ -1,12 +1,10 @@
 // Better Config: every installed mod's settings in one dialog, drawn like
 // Herdr's own Settings. Values stay in each mod's mod.json `settings` block,
 // where the mod (and any helper beside it) already reads them, and Herdr
-// reloads a mod when that file is saved. A copy of what the person changed is
-// kept in ~/.config/herdr-mods/better-config/, outside every mod, so values an
-// update wiped can be put back.
+// reloads a mod when that file is saved.
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Scrollbar, InputState, Input, EditorState, Editor, Select, Popup, Checkbox } from "gpui-base";
-import { appHome, home, exec, readTextFile, writeTextFile, theme, props, closeOverlay, run, window, layout } from "herdr";
+import { v_flex, h_flex, Scrollbar, InputState, Input, EditorState, Editor, Select, Popup } from "gpui-base";
+import { appHome, exec, readTextFile, writeTextFile, theme, props, closeOverlay, run, window, layout } from "herdr";
 import {
   fieldsOf,
   getPath,
@@ -15,10 +13,7 @@ import {
   showValue,
   boxValue,
   isChanged,
-  changedValues,
-  lostValues,
   editManifest,
-  equal,
   modTitle,
   modUse,
   shippedMods,
@@ -26,7 +21,7 @@ import {
   filterInstalled,
   rebind,
 } from "./model.js";
-import { pickListMods, pickMkdir } from "./shell.js";
+import { pickListMods } from "./shell.js";
 
 const I = (name) => `mods/better-config/icons/${name}.svg`;
 const POLL_MS = 3000;
@@ -50,7 +45,6 @@ export default class BetterConfig extends View {
     this.loaded = false;
     this.section = null;
     this.inputs = {}; // "mod:key" → { state, focused, shown }
-    this.unticked = new Set();
     this.notes = {}; // "mod:key" → a note on a save, such as keys.json not changing; "mod:*" for the whole mod
     this.refused = {}; // "mod:key" → why the typed value wasn't saved
     this.handle = cx.focus_handle();
@@ -69,10 +63,6 @@ export default class BetterConfig extends View {
         if (await this.load()) cx.notify();
       }),
     );
-  }
-
-  keptFolder() {
-    return `${home()}/.config/herdr-mods/better-config`;
   }
 
   // Every installed mod with settings: described by its mod.schema.json, or set in its mod.json. Returns whether anything changed.
@@ -104,25 +94,13 @@ export default class BetterConfig extends View {
       const fields = fieldsOf(schema, manifest?.settings);
       if (manifest && !fields.length) continue;
       if (!manifest && !schema?.properties?.settings && !/"settings"/.test(raw)) continue;
-      const keptPath = `${this.keptFolder()}/${name}.json`;
-      const keptRaw = await readTextFile(keptPath);
-      let kept = null;
-      try {
-        kept = keptRaw ? JSON.parse(keptRaw) : null;
-      } catch {}
-      const mod = { name, path, raw, manifest, schema, fields, error, keptPath, keptRaw, kept, lost: {} };
-      if (manifest) {
-        mod.lost = lostValues(kept, fields, manifest);
-        // Nothing lost: the copy follows the file, including edits made by hand.
-        if (!Object.keys(mod.lost).length) await this.keep(mod);
-      }
-      mods.push(mod);
+      mods.push({ name, path, raw, manifest, schema, fields, error });
     }
     mods.sort((a, b) => this.titleOf(a).localeCompare(this.titleOf(b)));
     const installed = installedRows(entries, shippedMods(await this.readJson(`${appHome()}/installed.json`)));
     const keys = await this.readJson(`${appHome()}/keys.json`);
     const shown = layout();
-    const shape = (list, rows, k, l) => JSON.stringify([list.map((m) => [m.name, m.raw, m.keptRaw]), rows, k, l]);
+    const shape = (list, rows, k, l) => JSON.stringify([list.map((m) => [m.name, m.raw]), rows, k, l]);
     const before = shape(this.mods, this.installed, this.keys, this.layout);
     this.mods = mods;
     this.installed = installed;
@@ -147,22 +125,6 @@ export default class BetterConfig extends View {
     return modTitle(mod.name, mod.manifest);
   }
 
-  // Writes the copy of this mod's changed values, when it differs.
-  async keep(mod) {
-    const next = { version: mod.manifest.version ?? null, values: changedValues(mod.fields, mod.manifest.settings) };
-    if (mod.kept && equal(mod.kept, next)) return;
-    const text = `${JSON.stringify(next, null, 2)}\n`;
-    try {
-      if (mod.keptRaw === null) {
-        const { program, args } = pickMkdir(this.keptFolder(), window()?.platform);
-        await exec(program, args);
-      }
-      await writeTextFile(mod.keptPath, text, mod.keptRaw);
-      mod.kept = next;
-      mod.keptRaw = text;
-    } catch {}
-  }
-
   // Changes one setting in a mod's mod.json, the way Herdr's Settings changes its own file:
   // only if nobody changed it meanwhile, else read again and redo.
   change(name, edits, cx) {
@@ -175,11 +137,9 @@ export default class BetterConfig extends View {
           let text = mod.raw;
           for (const [key, value] of edits) text = editManifest(text, mod.fields.find((f) => f.key === key) ?? { key }, value);
           await writeTextFile(mod.path, text, mod.raw);
-          // The copy follows at once, so a reset never reads as a loss.
           mod.raw = text;
           mod.manifest = JSON.parse(text);
           mod.fields = fieldsOf(mod.schema, mod.manifest.settings);
-          await this.keep(mod);
           for (const [key, value] of edits) {
             const field = mod.fields.find((f) => f.key === key);
             if (field?.type === "key") await this.bindKey(name, field, value ?? field.default);
@@ -198,24 +158,14 @@ export default class BetterConfig extends View {
     });
   }
 
-  // A key setting changes keys.json too: its action moves to the new key. What the key did
-  // before is kept in displaced-keys.json beside the copies, and comes back when the action moves off it.
+  // A key setting changes keys.json too: its action moves to the new key.
   async bindKey(name, field, key) {
     const path = `${appHome()}/keys.json`;
-    const keptPath = `${this.keptFolder()}/displaced-keys.json`;
     const note = `${name}:${field.key}`;
     try {
-      const [raw, keptRaw] = await Promise.all([readTextFile(path), readTextFile(keptPath)]);
-      const next = rebind(JSON.parse(raw ?? "{}"), JSON.parse(keptRaw ?? "{}"), field.action, key);
-      await writeTextFile(path, `${JSON.stringify(next.keys, null, 2)}\n`, raw);
-      const kept = `${JSON.stringify(next.displaced, null, 2)}\n`;
-      if (kept !== (keptRaw ?? "{}\n")) {
-        if (keptRaw === null) {
-          const { program, args } = pickMkdir(this.keptFolder(), window()?.platform);
-          await exec(program, args);
-        }
-        await writeTextFile(keptPath, kept, keptRaw);
-      }
+      const raw = await readTextFile(path);
+      const next = rebind(JSON.parse(raw ?? "{}"), field.action, key);
+      await writeTextFile(path, `${JSON.stringify(next, null, 2)}\n`, raw);
       delete this.notes[note];
     } catch (e) {
       this.notes[note] = `Saved, but keys.json wasn't changed: ${e?.message ?? e}`;
@@ -233,26 +183,6 @@ export default class BetterConfig extends View {
       box.state.set_value(box.shown);
     }
     this.change(mod.name, [[field.key, field.default]], cx);
-  }
-
-  // Puts back the lost values still ticked; the rest stay as they are now, and the copy
-  // forgets them once the write updates it.
-  restore(mod, cx) {
-    const picked = Object.entries(mod.lost).filter(([key]) => !this.unticked.has(`${mod.name}:${key}`));
-    for (const key of Object.keys(mod.lost)) this.unticked.delete(`${mod.name}:${key}`);
-    if (picked.length) this.change(mod.name, picked, cx);
-    else this.forget(mod, cx);
-  }
-
-  // The values aren't wanted back: the copy starts again from the file.
-  forget(mod, cx) {
-    cx.spawn(async (cx) => {
-      mod.kept = null;
-      mod.lost = {};
-      await this.keep(mod);
-      await this.load();
-      cx.notify();
-    });
   }
 
   close() {
@@ -628,82 +558,6 @@ export default class BetterConfig extends View {
       .when(json, (el) => el.child(this.control(t, mod, field, value)));
   }
 
-  // When an update put the shipped values back over the person's own.
-  // What an update (or anything else) put back over the person's values: each one, yours then now.
-  lostBanner(t, mod) {
-    const keys = Object.keys(mod.lost);
-    const updated = mod.kept?.version && mod.manifest?.version && mod.kept.version !== mod.manifest.version;
-    const ticked = keys.filter((key) => !this.unticked.has(`${mod.name}:${key}`)).length;
-    const restoreLabel =
-      ticked === keys.length ? "Restore mine" : ticked === 0 ? "Keep the new values" : `Restore ${ticked}, keep ${keys.length - ticked}`;
-    const which = keys.length === 1 ? "one of your settings" : `${keys.length} of your settings`;
-    const shown = (value, field) =>
-      value === undefined || showValue(value) === "" ? "empty" : (field?.choices?.[value] ?? showValue(value));
-    return v_flex()
-      .mt(14)
-      .p(12)
-      .gap(10)
-      .rounded(8)
-      .border_1()
-      .border_color(t.border)
-      .bg(t.raised)
-      .child(
-        div()
-          .text_size(13)
-          .text_color(t.foreground)
-          .child(
-            updated
-              ? `Updating ${this.titleOf(mod)} from ${mod.kept.version} to ${mod.manifest.version} reset ${which}:`
-              : `Something outside Better Config put back ${which}:`,
-          ),
-      )
-      .child(
-        v_flex()
-          .gap(4)
-          .children(
-            keys.map((key) => {
-              const field = mod.fields.find((f) => f.key === key);
-              const now = getPath(mod.manifest?.settings, key) ?? field?.default;
-              const id = `${mod.name}:${key}`;
-              const on = !this.unticked.has(id);
-              return Checkbox.new(`bc-pick-${id}`)
-                .checked(on)
-                .on_change((checked, cx) => {
-                  if (checked) this.unticked.delete(id);
-                  else this.unticked.add(id);
-                  cx.notify();
-                })
-                .accessibility_label(`Restore ${field?.title ?? key}`)
-                .flex()
-                .gap(8)
-                .items_center()
-                .cursor_pointer()
-                .text_size(12.5)
-                .child(
-                  div()
-                    .size(15)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(4)
-                    .border_1()
-                    .border_color(on ? t.accent : t.border)
-                    .bg(on ? t.accent : t.background)
-                    .when(on, (el) => el.child(svg(I("check")).size(11).text_color(t.accent_foreground))),
-                )
-                .child(div().w(150).flex_none().truncate().text_color(t.muted).child(field?.title ?? key))
-                .child(div().font_family("JetBrains Mono").text_color(t.foreground).child(shown(mod.lost[key], field)))
-                .child(div().text_color(t.dim).child("→"))
-                .child(div().font_family("JetBrains Mono").text_color(t.dim).child(`${shown(now, field)}${getPath(mod.manifest?.settings, key) === undefined ? " (default)" : ""}`));
-            }),
-          ),
-      )
-      .child(
-        h_flex().child(this.button(t, `bc-restore-${mod.name}`, restoreLabel, (cx) => this.restore(mod, cx))),
-      );
-  }
-
   // Every mod folder: the person's own, then Herdr's, with its version, where it's used, and
   // a way to its settings.
   installedPage(t) {
@@ -869,7 +723,6 @@ export default class BetterConfig extends View {
       )
       .when(Boolean(mod.error), (el) => el.child(div().pt(14).text_size(13).text_color(t.ansi1).child(mod.error)))
       .when(Boolean(saveNote), (el) => el.child(div().pt(14).text_size(13).text_color(t.ansi1).child(saveNote)))
-      .when(Object.keys(mod.lost).length > 0, (el) => el.child(this.lostBanner(t, mod)))
       .children(
         groups.map((g) =>
           v_flex()
@@ -902,9 +755,7 @@ export default class BetterConfig extends View {
             v_flex()
               .gap(2)
               .children(
-                this.mods.map((mod) =>
-                  this.navItem(t, mod.name, this.titleOf(mod), mod.error || Object.keys(mod.lost).length > 0),
-                ),
+                this.mods.map((mod) => this.navItem(t, mod.name, this.titleOf(mod), mod.error)),
               ),
           ),
       )
