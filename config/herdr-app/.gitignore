@@ -9,3 +9,6 @@ telemetry/
 
 gpui-kit.d.ts
 jsconfig.json
+
+shared.json
+layouts/estro.json
