@@ -3,10 +3,7 @@ today.json
 view.json
 window.json
 
-data/better-sidebar/*.json
-data/better-tabs/*.json
-data/branch-issue/*.json
-data/tabs/*.json
+data/*/*.json
 layouts/.state/
 telemetry/
 
