@@ -42,7 +42,7 @@ return {
 
   {
     "stevearc/conform.nvim",
-    -- event = 'BufWritePre', -- uncomment for format on save
+    event = "BufWritePre", -- required for format_on_save
     opts = require "configs.conform",
   },
 
@@ -57,13 +57,42 @@ return {
   -- test new blink
   -- { import = "nvchad.blink.lazyspec" },
 
-  -- {
-  -- 	"nvim-treesitter/nvim-treesitter",
-  -- 	opts = {
-  -- 		ensure_installed = {
-  -- 			"vim", "lua", "vimdoc",
-  --      "html", "css"
-  -- 		},
-  -- 	},
-  -- },
+  {
+    "nvim-treesitter/nvim-treesitter",
+    opts = function()
+      local opts = require "nvchad.configs.treesitter"
+      vim.list_extend(opts.ensure_installed, { "go", "gomod" })
+      return opts
+    end,
+  },
+
+  -- golangci-lint v2 is auto-detected by nvim-lint
+  {
+    "mfussenegger/nvim-lint",
+    event = { "BufReadPost", "BufNewFile" },
+    config = function()
+      require("lint").linters_by_ft = {
+        go = { "golangcilint" },
+      }
+    end,
+  },
+
+  {
+    "nvim-neotest/neotest",
+    dependencies = {
+      "nvim-neotest/neotest-go",
+      "nvim-neotest/nvim-nio",
+      "antoinemadec/FixCursorHold.nvim",
+    },
+    opts = function()
+      return {
+        adapters = {
+          require "neotest-go" {
+            experimental = { test_table = true },
+            args = { "-count=1", "-timeout=60s" },
+          },
+        },
+      }
+    end,
+  },
 }

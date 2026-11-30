@@ -9,3 +9,12 @@ vim.api.nvim_create_autocmd("VimEnter", {
     vim.api.nvim_set_current_win(win)
   end,
 })
+
+-- lint Go files with golangci-lint on save and on open
+vim.api.nvim_create_autocmd({ "BufWritePost", "BufReadPost" }, {
+  group = vim.api.nvim_create_augroup("GoLint", { clear = true }),
+  pattern = "*.go",
+  callback = function()
+    require("lint").try_lint()
+  end,
+})

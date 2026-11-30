@@ -10,4 +10,24 @@ map("i", "jk", "<ESC>")
 -- <Space>e toggles the file tree instead of focusing it
 map("n", "<leader>e", "<cmd>NvimTreeToggle<CR>", { desc = "nvimtree toggle window" })
 
+-- neotest
+map("n", "<leader>tt", function()
+  require("neotest").run.run()
+end, { desc = "run nearest test" })
+map("n", "<leader>tf", function()
+  require("neotest").run.run(vim.fn.expand "%")
+end, { desc = "run test file" })
+map("n", "<leader>ta", function()
+  require("neotest").run.run(vim.fn.getcwd())
+end, { desc = "run all tests" })
+map("n", "<leader>to", function()
+  require("neotest").output.open { enter = true }
+end, { desc = "test output" })
+map("n", "<leader>ts", function()
+  require("neotest").summary.toggle()
+end, { desc = "test summary" })
+map("n", "<leader>tS", function()
+  require("neotest").run.stop()
+end, { desc = "stop test" })
+
 -- map({ "n", "i", "v" }, "<C-s>", "<cmd> w <cr>")
