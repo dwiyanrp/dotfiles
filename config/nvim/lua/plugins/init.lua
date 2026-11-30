@@ -1,4 +1,10 @@
 return {
+  -- register NvimTreeOpen so the startup autocmd can lazy-load nvim-tree
+  {
+    "nvim-tree/nvim-tree.lua",
+    cmd = { "NvimTreeToggle", "NvimTreeFocus", "NvimTreeOpen" },
+  },
+
   {
     "folke/which-key.nvim",
     lazy = false,
