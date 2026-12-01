@@ -30,4 +30,21 @@ map("n", "<leader>tS", function()
   require("neotest").run.stop()
 end, { desc = "stop test" })
 
+-- go run
+map("n", "<leader>gr", function()
+  require("nvchad.term").runner {
+    pos = "sp",
+    id = "goRunFileTerm",
+    cmd = "go run " .. vim.fn.expand "%:p:S",
+  }
+end, { desc = "go run current file" })
+
+map("n", "<leader>grf", function()
+  require("nvchad.term").runner {
+    pos = "sp",
+    id = "goRunTerm",
+    cmd = "go run .",
+  }
+end, { desc = "go run (current package)" })
+
 -- map({ "n", "i", "v" }, "<C-s>", "<cmd> w <cr>")
