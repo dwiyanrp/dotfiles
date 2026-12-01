@@ -21,16 +21,16 @@ export const SIZE = { group: 30, menu: 31, row: 28, icon: 26, iconSmall: 20 };
 export const Icon = (name, size = 14) =>
   svg(`mods/better-sidebar/icons/${name}.svg`).size(size).flex_none();
 
-export function Badge(text) {
+export function Badge(text, small = false) {
   const t = theme();
   return div()
     .flex_none()
-    .px(5)
-    .py(1)
+    .px(small ? 4 : 5)
+    .py(small ? 0 : 1)
     .rounded(RADIUS.small)
     .border_1()
     .border_color(t.border)
-    .text_size(TEXT.badge)
+    .text_size(small ? 9 : TEXT.badge)
     .text_color(t.muted)
     .child(String(text));
 }
@@ -67,24 +67,25 @@ export function GroupHeader({
   labelColor,
   folded = false,
   divided = false,
+  small = false,
   action,
   onClick,
 }) {
   const t = theme();
   return h_flex()
     .id(id)
-    .h(SIZE.group)
+    .h(small ? 24 : SIZE.group)
     .flex_none()
-    .px(8)
-    .gap(6)
+    .px(small ? 6 : 8)
+    .gap(small ? 5 : 6)
     .items_center()
-    .text_size(TEXT.caption)
+    .text_size(small ? 10 : TEXT.caption)
     .text_color(t.muted)
     .cursor_pointer()
-    .when(divided, (el) => el.mt(4).border_t(1).border_color(t.border))
+    .when(divided, (el) => el.mt(small ? 3 : 4).border_t(1).border_color(t.border))
     .hover((s) => s.text_color(t.foreground))
     .on_click((_e, cx) => onClick(cx))
-    .child(Icon(folded ? "chevron-right" : "chevron-down", 12).text_color(t.dim))
+    .child(Icon(folded ? "chevron-right" : "chevron-down", small ? 11 : 12).text_color(t.dim))
     .child(
       div()
         .min_w(0)
@@ -93,7 +94,7 @@ export function GroupHeader({
         .text_color(labelColor ?? t.muted)
         .child(label),
     )
-    .child(Badge(count))
+    .child(Badge(count, small))
     .child(div().flex_1())
     .when(Boolean(action), (el) => el.child(action));
 }

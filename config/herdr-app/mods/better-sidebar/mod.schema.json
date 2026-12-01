@@ -102,6 +102,19 @@
             "title": "Terminal title"
           },
           "default": "tab"
+        },
+        "list_size": {
+          "title": "Folders & list size",
+          "description": "Size of folders, spaces, and agent rows in the sidebar.",
+          "enum": [
+            "small",
+            "medium"
+          ],
+          "x-labels": {
+            "small": "Small",
+            "medium": "Medium"
+          },
+          "default": "medium"
         }
       }
     }

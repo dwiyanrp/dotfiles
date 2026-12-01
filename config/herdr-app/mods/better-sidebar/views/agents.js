@@ -16,6 +16,7 @@ import {
   setAgentOrder,
   window,
   layout,
+  checking,
 } from "herdr";
 import { findNode } from "./find-node.js";
 import { loadSettings } from "../settings.js";
@@ -183,11 +184,15 @@ export class Agents {
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     this.migratingPins = new Set();
     this.nameBy = DEFAULT_SETTINGS.agent_name;
+    this.listSize = DEFAULT_SETTINGS.list_size;
     cx.timer.every(30000, (cx) => cx.notify());
     // The spaces view reports problems with the settings; this one only needs the name.
     cx.spawn(async (cx) => {
       const { settings } = await loadSettings("better-sidebar", DEFAULT_SETTINGS);
       this.nameBy = settings.agent_name;
+      this.listSize = settings.list_size;
+      if (!checking() && shared("better-sidebar.list-size") !== settings.list_size)
+        setShared("better-sidebar.list-size", settings.list_size);
       cx.notify();
     });
   }
@@ -311,19 +316,20 @@ export class Agents {
 
   subRow(t, s, shown, compact) {
     const k = s.t;
+    const small = this.small;
     const st = kidStatus(k, this.listed);
-    const pic = icon(k.program, 14, t.foreground);
+    const pic = icon(k.program, small ? 12 : 14, t.foreground);
     const on = k.address === shown;
     return h_flex()
       .id(`sub-${k.address}`)
-      .pl(39)
-      .pr(8)
-      .rounded(8)
-      .h(26)
+      .pl(small ? 33 : 39)
+      .pr(small ? 6 : 8)
+      .rounded(small ? 6 : 8)
+      .h(small ? 21 : 26)
       .flex_none()
       .gap(0)
       .items_center()
-      .text_size(12.5)
+      .text_size(small ? 11.5 : 12.5)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
       .on_click(() =>
@@ -335,16 +341,16 @@ export class Agents {
         s.lines.map((l) =>
           div()
             .self_start()
-            .mt(-4)
-            .w(9)
-            .h(17)
-            .mr(4)
+            .mt(small ? -3 : -4)
+            .w(small ? 8 : 9)
+            .h(small ? 14 : 17)
+            .mr(small ? 3 : 4)
             .flex_none()
             .when(Boolean(l), (el) => el.border_l(1.5).border_color(t.input))
             .when(l === "└" || l === "├", (el) => el.border_b(1.5).rounded_bl(6)),
         ),
       )
-      .when(Boolean(pic), (el) => el.child(div().mr(8).child(pic)))
+      .when(Boolean(pic), (el) => el.child(div().mr(small ? 6 : 8).child(pic)))
       .child(
         div()
           .flex_1()
@@ -357,16 +363,17 @@ export class Agents {
 
   // compact: a ! for blocked where a header already says "Needs you".
   status(t, a, compact = false) {
+    const small = this.small;
     const color = t[a.status] ?? t.dim;
     if (a.status === "working")
-      return Icon("spinner").size(12).mx(1).flex_none().text_color(t.working).spin(900);
+      return Icon("spinner").size(small ? 11 : 12).mx(1).flex_none().text_color(t.working).spin(900);
     if (a.status === "blocked" && compact)
       return div()
-        .size(14)
+        .size(small ? 13 : 14)
         .flex_none()
         .rounded(4)
         .bg(t.blocked + "26")
-        .text_size(TEXT.avatar)
+        .text_size(small ? 9.5 : TEXT.avatar)
         .font_bold()
         .text_color(t.blocked)
         .flex()
@@ -376,11 +383,11 @@ export class Agents {
     if (a.status === "blocked")
       return div()
         .flex_none()
-        .px(6)
-        .h(18)
+        .px(small ? 5 : 6)
+        .h(small ? 16 : 18)
         .rounded(5)
         .bg(t.blocked + "26")
-        .text_size(TEXT.avatar)
+        .text_size(small ? 9.5 : TEXT.avatar)
         .font_semibold()
         .text_color(t.blocked)
         .flex()
@@ -389,14 +396,14 @@ export class Agents {
     // Idle: a ring; done: a dot.
     if (a.status === "idle")
       return div()
-        .size(7)
+        .size(small ? 6 : 7)
         .mx(3)
         .flex_none()
         .rounded(4)
         .border(1.5)
         .border_color(t.idle ?? t.dim);
     return div()
-      .size(7)
+      .size(small ? 6 : 7)
       .mx(3)
       .flex_none()
       .rounded(4)
@@ -406,6 +413,7 @@ export class Agents {
   // opts, from the lists view: `view` already read, `heading: false` under its tabs.
   render(opts = {}) {
     const t = theme();
+    const small = (this.small = this.listSize === "small");
     const view = opts.view ?? this.readView();
     setAgentOrder(view.list.map((a) => a.address));
     const rows = view.collapsed
@@ -418,7 +426,7 @@ export class Agents {
       .bg(t.chrome)
       // Under the lists view's tabs, the tab bar's space divides it instead.
       .when(opts.heading !== false, (el) => el.border_t(1).border_color(t.border))
-      .text_size(TEXT.body)
+      .text_size(small ? 12 : TEXT.body)
       .when(!view.collapsed && opts.heading !== false, (el) => el.child(this.heading(view.sort, t)))
       .when(view.list.length === 0 && !view.collapsed, (el) => el.child(this.emptyMessage(t)))
       .child(
@@ -426,7 +434,7 @@ export class Agents {
           .id("ag-list")
           .flex_1()
           .min_h(0)
-          .px(view.collapsed ? 0 : 8)
+          .px(view.collapsed ? 0 : small ? 6 : 8)
           .overflow_y_scrollbar()
           .mode("always")
           .children(rows),
@@ -602,6 +610,7 @@ export class Agents {
       labelColor: t[group.status],
       folded,
       divided: index > 0,
+      small: this.small,
       action: showTop ? this.status(t, { status: top }, true) : null,
       onClick: (cx) => this.toggleFold(group.id, cx),
     });
@@ -616,10 +625,11 @@ export class Agents {
   }
 
   railRow(a, i, t) {
+    const small = this.small;
     return h_flex()
       .id(`ag-${a.address}`)
-      .h(26)
-      .px(8)
+      .h(small ? 22 : 26)
+      .px(small ? 6 : 8)
       .flex_none()
       .items_center()
       .gap(4)
@@ -645,19 +655,20 @@ export class Agents {
   }
 
   agentRow(a, subs, view, t) {
-    const pic = icon(a.program, 16, t.foreground);
+    const small = this.small;
+    const pic = icon(a.program, small ? 14 : 16, t.foreground);
     const hovered = this.hovered === a.address;
     const when = this.since(a);
     // An agent on another machine (`vps/t7`) says which.
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     return h_flex()
       .id(`ag-${a.address}`)
-      .px(8)
-      .h(30)
+      .px(small ? 6 : 8)
+      .h(small ? 24 : 30)
       .flex_none()
-      .rounded(8)
+      .rounded(small ? 6 : 8)
       .items_center()
-      .gap(9)
+      .gap(small ? 7 : 9)
       .when(a.focused, (el) => el.bg(t.selected))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
@@ -670,7 +681,7 @@ export class Agents {
       .when(Boolean(pic), (el) => el.child(this.agentIcon(a, pic, subs)))
       .child(this.agentName(a, view, t))
       .when(Boolean(machine), (el) =>
-        el.child(div().text_size(TEXT.badge).text_color(t.dim).child(machine)),
+        el.child(div().text_size(small ? 9 : TEXT.badge).text_color(t.dim).child(machine)),
       )
       .when(subs.length > 0, (el) => el.child(this.foldButton(a, subs, t)))
       .when(hovered, (el) => el.child(this.pinButton(a, t)))
@@ -678,7 +689,7 @@ export class Agents {
         el.child(
           div()
             .flex_none()
-            .text_size(TEXT.caption)
+            .text_size(small ? 10 : TEXT.caption)
             .text_color(t.dim)
             .child(duration(view.now - when)),
         ),
@@ -688,6 +699,7 @@ export class Agents {
 
   // A tab with no agent, under its space in the lists view: its program and its name.
   tabRow(w, tab, lit, t, view = null) {
+    const small = this.small;
     const tabPanes = view?.panesByTab
       ? (view.panesByTab.get(tab.id) ?? [])
       : panes().filter((p) => p.tab === tab.id);
@@ -704,15 +716,15 @@ export class Agents {
     const pub = head
       ? { icon: head.icon, tint: !head.color }
       : { icon: icons[mods[0]?.mod], tint: true };
-    const pic = icon(l?.program, 16, t.dim) ?? icon(pub, 16, t.dim);
+    const pic = icon(l?.program, small ? 14 : 16, t.dim) ?? icon(pub, small ? 14 : 16, t.dim);
     return h_flex()
       .id(`tab-${tab.id}`)
-      .px(8)
-      .h(30)
+      .px(small ? 6 : 8)
+      .h(small ? 24 : 30)
       .flex_none()
-      .rounded(8)
+      .rounded(small ? 6 : 8)
       .items_center()
-      .gap(9)
+      .gap(small ? 7 : 9)
       .when(lit, (el) => el.bg(t.selected))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
@@ -720,12 +732,12 @@ export class Agents {
         run("space.select", { id: w.id });
         run("tab.select", { id: tab.id });
       })
-      .child(pic ?? div().w(16).flex_none())
+      .child(pic ?? div().w(small ? 14 : 16).flex_none())
       .child(
         h_flex()
           .flex_1()
           .min_w(0)
-          .gap(5)
+          .gap(small ? 4 : 5)
           .items_center()
           .child(div().min_w(0).truncate().text_color(lit ? t.foreground : t.muted).child(name))
           .when(Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
@@ -734,7 +746,7 @@ export class Agents {
 
   // The program, quietly after a row's name under its space.
   programName(prog, t) {
-    return div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(prog);
+    return div().flex_1().min_w(0).truncate().text_size(this.small ? 10 : TEXT.caption).text_color(t.dim).child(prog);
   }
 
   // With sub-agents, clicking the icon folds them.
@@ -760,6 +772,7 @@ export class Agents {
 
   // The row's name, then quietly its space; nested under its space's row, its program.
   agentName(a, view, t) {
+    const small = this.small;
     const label = view.label(a);
     const namesSpace = !view.nested;
     const name = this.rowName(a, label);
@@ -768,7 +781,7 @@ export class Agents {
     return h_flex()
       .flex_1()
       .min_w(0)
-      .gap(5)
+      .gap(small ? 4 : 5)
       .items_center()
       .child(
         div()
@@ -780,7 +793,7 @@ export class Agents {
       )
       // The space, quietly after the name.
       .when(namesSpace && Boolean(a.space_name), (el) =>
-        el.child(div().flex_1().min_w(0).truncate().text_size(TEXT.caption).text_color(t.dim).child(a.space_name)),
+        el.child(div().flex_1().min_w(0).truncate().text_size(small ? 10 : TEXT.caption).text_color(t.dim).child(a.space_name)),
       )
       // Under its space, the program instead.
       .when(view.nested && Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t)));
@@ -788,18 +801,19 @@ export class Agents {
 
   // The fold chevron; folded, the count too, colored by the most urgent one.
   foldButton(a, subs, t) {
+    const small = this.small;
     const statuses = subs.map((s) => kidStatus(s.t, this.listed));
     const top = statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
     const open = !this.folded.has(a.address);
     return div()
       .id(`fold-${a.address}`)
-      .h(18)
+      .h(small ? 16 : 18)
       .px(3)
       .gap(3)
       .flex()
       .items_center()
       .rounded(4)
-      .text_size(TEXT.caption)
+      .text_size(small ? 10 : TEXT.caption)
       .text_color(open ? t.dim : (t[top] ?? t.dim))
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -807,7 +821,7 @@ export class Agents {
         cx.stop_propagation();
         this.toggleFold(a.address, cx);
       })
-      .child(Icon(`chevron-${open ? "down" : "right"}`, 11))
+      .child(Icon(`chevron-${open ? "down" : "right"}`, small ? 10 : 11))
       .when(!open, (el) => el.child(String(subs.length)));
   }
 
@@ -829,6 +843,6 @@ export class Agents {
         this.hovered = null;
         cx.notify();
       })
-      .child(Icon(pinned ? "pin-off" : "pin", 13));
+      .child(Icon(pinned ? "pin-off" : "pin", this.small ? 12 : 13));
   }
 }
