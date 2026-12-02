@@ -7,7 +7,7 @@ source_if() { [[ -f "$1" ]] && source "$1"; }
 # ═══════════════════════════════════════════════════════════════════════════
 # Environment Variables
 # ═══════════════════════════════════════════════════════════════════════════
-export GOPATH="$HOME/.local/share/go"
+export GOPATH="$HOME/c/go"
 export PNPM_HOME="$HOME/Library/pnpm"
 export BUN_INSTALL="$HOME/.bun"
 
