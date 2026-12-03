@@ -105,8 +105,7 @@ function requestNew(details) {
 }
 const cancelNew = (id) => setPendingNew(pendingNew().filter((p) => p.id !== id));
 
-// Herdr's `space.new` starts a space without `folder` in the focused terminal's folder, whatever project that is,
-//  so a folder's space starts in its start folder, else where a space of that folder works, else in home.
+// Without a folder, start in home, not the focused terminal's project: a folder's + is for spaces inside one.
 async function startFolder(machine, id) {
   const f = folders(machine), path = id && f.list.find((x) => x.id === id)?.path;
   if (path) return expand(machine, path).catch(() => null);
@@ -114,7 +113,7 @@ async function startFolder(machine, id) {
   const ps = panes(), member = id && spaces().find((s) => (s.machine ?? null) === machine && folderOf(s, f, ps) === id);
   if (member) return place(member, ps);
 
-  return id || machine ? expand(machine, "~") : null;
+  return expand(machine, "~").catch(() => null);
 }
 
 // Herdr names no id back, so the sidebar gives the first space that appears on that machine its place (see adopt).
