@@ -46,6 +46,7 @@ alias op="opencode2"
 
 # Navigation
 alias cdc="cd ~/c"
+alias cdd="cd ~/c/dwiyanrp-learn"
 alias cdz="cd ~/c/z"
 alias cdh="cd ~/c/z/herdr-layout"
 alias cd-nvim="cd ~/.config/nvim"

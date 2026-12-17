@@ -1,17 +1,44 @@
+multiplexer = "rex"
+
 [default_session]
 preview_command = "eza -l --git --icons --no-permissions --color=always --no-filesize --no-user --no-time {}"
 
 [[session]]
-name = "config"
-path = "$HOME/.config"
-with_children = true
+name = "config/ghostty"
+path = "$HOME/.config/ghostty"
+
+[[session]]
+name = "config/herdr-app"
+path = "$HOME/.config/herdr-app"
+
+[[session]]
+name = "config/nvim"
+path = "$HOME/.config/nvim"
+
+[[session]]
+name = "config/sesh"
+path = "$HOME/.config/sesh"
 
 [[session]]
 name = "go"
-path = "$HOME/c/go"
+path = "$HOME/c/go/src"
 with_children = true
 
 [[session]]
 name = "js"
 path = "$HOME/c/js"
 with_children = true
+
+[[session]]
+name = "go-learn"
+path = "$HOME/c/dwiyanrp-learn/go-learn"
+with_children = true
+
+[[session]]
+name = "python-learn"
+path = "$HOME/c/dwiyanrp-learn/python-learn"
+with_children = true
+
+[[session]]
+name = "tradingview"
+path = "$HOME/c/z/tradingview"
